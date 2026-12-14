@@ -1,18 +1,9 @@
 ---
 import ConfettiButton from "../components/ConfettiButton.svelte";
-import Record from "../components/Record.svelte";
+import Recorder from "../components/Recorder.svelte";
 ---
 
-<script>
-  const init = async () => {
-    const constraints = { audio: true };
-    let chunks = [];
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
-    const mediaRecorder = new MediaRecorder(stream);
-  };
-
-  init();
-</script>
+<script></script>
 
 <html lang="en">
   <head>
@@ -24,6 +15,6 @@ import Record from "../components/Record.svelte";
   </head>
   <body>
     <!-- <ConfettiButton client:idle /> -->
-    <Record client:load />
+    <Recorder client:load />
   </body>
 </html>
