@@ -26,9 +26,17 @@
   );
 
   const startRecording = async () => {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    mediaRecorder = new MediaRecorder(mediaStream);
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+        sampleRate: 48000,
+      },
+    });
 
+    mediaRecorder = new MediaRecorder(mediaStream);
     mediaRecorder.start();
 
     mediaRecorder.ondataavailable = (e) => {
@@ -48,6 +56,7 @@
       link.click();
 
       URL.revokeObjectURL(audioURL);
+      stopMediaStream();
     };
 
     recordingState.send("toggle");
@@ -56,6 +65,11 @@
   const stopRecording = () => {
     mediaRecorder?.stop();
     recordingState.send("toggle");
+  };
+
+  const stopMediaStream = () => {
+    mediaStream?.getTracks().forEach(track => track.stop());
+    mediaStream = null;
   };
 </script>
 
