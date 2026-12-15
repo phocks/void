@@ -35,12 +35,7 @@
       audioChunks.push(e.data);
     };
 
-    console.log(mediaRecorder.state);
-    console.log("recorder started");
-
     mediaRecorder.onstop = (e) => {
-      console.log("data available after MediaRecorder.stop() called.");
-
       const blob = new Blob(audioChunks, { type: "audio/webm; codecs=opus" });
       audioChunks = [];
 
@@ -60,8 +55,6 @@
 
   const stopRecording = () => {
     mediaRecorder?.stop();
-    console.log(mediaRecorder?.state);
-    console.log("recorder stopped");
     recordingState.send("toggle");
   };
 </script>
