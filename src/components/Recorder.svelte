@@ -30,7 +30,7 @@
       },
     });
 
-    const mimeType = "audio/ogg;codecs=opus";
+    const mimeType = "audio/webm;codecs=opus";
     const bitrate = 24000;
 
     if (!MediaRecorder.isTypeSupported(mimeType)) {
