@@ -31,7 +31,7 @@
     });
 
     const mimeType = "audio/ogg;codecs=opus";
-    const bitrate = 48000;
+    const bitrate = 24000;
 
     if (!MediaRecorder.isTypeSupported(mimeType)) {
       throw new Error("Mime Type recording is not supported");
