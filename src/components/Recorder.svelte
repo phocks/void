@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { FiniteStateMachine } from "runed";
   import { match, P } from "ts-pattern";
 
@@ -68,9 +69,24 @@
   };
 
   const stopMediaStream = () => {
-    mediaStream?.getTracks().forEach(track => track.stop());
+    mediaStream?.getTracks().forEach((track) => track.stop());
     mediaStream = null;
   };
+
+  onDestroy(() => {
+    // Detach handlers so destroying the component doesn't trigger a download
+    if (mediaRecorder) {
+      mediaRecorder.onstop = null;
+      mediaRecorder.ondataavailable = null;
+
+      if (mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+    }
+
+    stopMediaStream();
+    audioChunks = [];
+  });
 </script>
 
 {#snippet idle()}
