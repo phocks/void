@@ -4,21 +4,24 @@
   import { FiniteStateMachine } from "runed";
   import { match, P } from "ts-pattern";
 
-  type MyStates = "idle" | "recording";
-  type MyEvents = "toggle";
+  type RecorderStates = "idle" | "recording";
+  type RecorderEvents = "toggle";
 
   let mediaRecorder: MediaRecorder | null = null;
   let mediaStream: MediaStream | null = null;
   let audioChunks = List<BlobPart>();
 
-  const recordingState = new FiniteStateMachine<MyStates, MyEvents>("idle", {
-    idle: {
-      toggle: "recording",
+  const recordingState = new FiniteStateMachine<RecorderStates, RecorderEvents>(
+    "idle",
+    {
+      idle: {
+        toggle: "recording",
+      },
+      recording: {
+        toggle: "idle",
+      },
     },
-    recording: {
-      toggle: "idle",
-    },
-  });
+  );
 
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({
