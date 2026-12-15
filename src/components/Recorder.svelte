@@ -9,6 +9,9 @@
   let mediaStream: MediaStream | null = null;
   let audioChunks: BlobPart[] = [];
 
+  mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  mediaRecorder = new MediaRecorder(mediaStream);
+
   const recordingState = new FiniteStateMachine<MyStates, MyEvents>("idle", {
     idle: {
       toggle: "recording",
@@ -28,8 +31,8 @@
 
   onMount(() => {
     const init = async () => {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(mediaStream);
+      // mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // mediaRecorder = new MediaRecorder(mediaStream);
     };
 
     init();

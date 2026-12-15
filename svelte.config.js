@@ -1,5 +1,11 @@
 import { vitePreprocess } from "@astrojs/svelte";
+import { defineConfig } from "vite";
 
-export default {
-  preprocess: vitePreprocess(),
-};
+export default defineConfig({
+	preprocess: vitePreprocess(),
+	compilerOptions: {
+		experimental: {
+			async: true,
+		},
+	},
+});
