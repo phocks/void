@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { List } from "immutable";
   import { onDestroy } from "svelte";
   import { FiniteStateMachine } from "runed";
   import { match, P } from "ts-pattern";
@@ -8,7 +9,7 @@
 
   let mediaRecorder: MediaRecorder | null = null;
   let mediaStream: MediaStream | null = null;
-  let audioChunks: BlobPart[] = [];
+  let audioChunks = List<BlobPart>();
 
   const recordingState = new FiniteStateMachine<MyStates, MyEvents>("idle", {
     idle: {
@@ -19,34 +20,23 @@
     },
   });
 
-  const currentView = $derived(
-    match(recordingState.current)
-      .with("idle", () => idle)
-      .with("recording", () => recording)
-      .exhaustive(),
-  );
-
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-        sampleRate: 48000,
-      },
+      audio: true,
     });
 
     mediaRecorder = new MediaRecorder(mediaStream);
     mediaRecorder.start();
 
-    mediaRecorder.ondataavailable = (e) => {
-      audioChunks.push(e.data);
+    mediaRecorder.ondataavailable = (event) => {
+      audioChunks = audioChunks.push(event.data);
     };
 
     mediaRecorder.onstop = (e) => {
-      const blob = new Blob(audioChunks, { type: "audio/webm; codecs=opus" });
-      audioChunks = [];
+      const blob = new Blob(audioChunks.toArray(), {
+        type: "audio/webm; codecs=opus",
+      });
+      audioChunks = audioChunks.clear();
 
       const audioURL = URL.createObjectURL(blob);
 
@@ -74,7 +64,6 @@
   };
 
   onDestroy(() => {
-    // Detach handlers so destroying the component doesn't trigger a download
     if (mediaRecorder) {
       mediaRecorder.onstop = null;
       mediaRecorder.ondataavailable = null;
@@ -85,8 +74,15 @@
     }
 
     stopMediaStream();
-    audioChunks = [];
+    audioChunks = audioChunks.clear();
   });
+
+  const currentView = $derived(
+    match(recordingState.current)
+      .with("idle", () => idle)
+      .with("recording", () => recording)
+      .exhaustive(),
+  );
 </script>
 
 {#snippet idle()}
