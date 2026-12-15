@@ -21,13 +21,22 @@
   const isRecording = $derived(recordingState.current === "recording");
   const isIdle = $derived(recordingState.current === "idle");
 
+  const currentView = $derived(
+    match(recordingState.current)
+      .with("idle", () => idle)
+      .with("recording", () => recording)
+      .exhaustive(),
+  );
+
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(mediaStream);
     recordingState.send("toggle");
   };
 
-  const stopRecording = () => {};
+  const stopRecording = () => {
+    recordingState.send("toggle");
+  };
 </script>
 
 {#snippet idle()}
@@ -38,10 +47,4 @@
   <button onclick={stopRecording}>Stop</button>
 {/snippet}
 
-{#if isRecording}
-  {@render recording()}
-{/if}
-
-{#if isIdle}
-  {@render idle()}
-{/if}
+{@render currentView()}
