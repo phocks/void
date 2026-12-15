@@ -25,19 +25,32 @@
 
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
+      audio: {
+        channelCount: 1,
+      },
     });
 
-    mediaRecorder = new MediaRecorder(mediaStream);
+    const mimeType = "audio/ogg;codecs=opus";
+    const bitrate = 48000;
+
+    if (!MediaRecorder.isTypeSupported(mimeType)) {
+      throw new Error("Mime Type recording is not supported");
+    }
+
+    mediaRecorder = new MediaRecorder(mediaStream, {
+      mimeType,
+      audioBitsPerSecond: bitrate,
+    });
+
     mediaRecorder.start();
 
     mediaRecorder.ondataavailable = (event) => {
       audioChunks = audioChunks.push(event.data);
     };
 
-    mediaRecorder.onstop = (e) => {
+    mediaRecorder.onstop = (_event) => {
       const blob = new Blob(audioChunks.toArray(), {
-        type: "audio/webm; codecs=opus",
+        type: mediaRecorder!.mimeType,
       });
       audioChunks = audioChunks.clear();
 
@@ -45,7 +58,7 @@
 
       const link = document.createElement("a");
       link.href = audioURL;
-      link.download = `recording.webm`;
+      link.download = `recording.ogg`;
 
       link.click();
 
