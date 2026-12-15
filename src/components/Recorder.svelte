@@ -18,9 +18,6 @@
     },
   });
 
-  const isRecording = $derived(recordingState.current === "recording");
-  const isIdle = $derived(recordingState.current === "idle");
-
   const currentView = $derived(
     match(recordingState.current)
       .with("idle", () => idle)
@@ -31,10 +28,40 @@
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(mediaStream);
+
+    mediaRecorder.start();
+
+    mediaRecorder.ondataavailable = (e) => {
+      audioChunks.push(e.data);
+    };
+
+    console.log(mediaRecorder.state);
+    console.log("recorder started");
+
+    mediaRecorder.onstop = (e) => {
+      console.log("data available after MediaRecorder.stop() called.");
+
+      const blob = new Blob(audioChunks, { type: "audio/webm; codecs=opus" });
+      audioChunks = [];
+
+      const audioURL = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = audioURL;
+      link.download = `recording.webm`;
+
+      link.click();
+
+      URL.revokeObjectURL(audioURL);
+    };
+
     recordingState.send("toggle");
   };
 
   const stopRecording = () => {
+    mediaRecorder?.stop();
+    console.log(mediaRecorder?.state);
+    console.log("recorder stopped");
     recordingState.send("toggle");
   };
 </script>
