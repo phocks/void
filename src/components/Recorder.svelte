@@ -18,17 +18,30 @@
     },
   });
 
+  const isRecording = $derived(recordingState.current === "recording");
+  const isIdle = $derived(recordingState.current === "idle");
+
   const startRecording = async () => {
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(mediaStream);
     recordingState.send("toggle");
   };
+
+  const stopRecording = () => {};
 </script>
 
 {#snippet idle()}
   <button onclick={startRecording}>Record</button>
 {/snippet}
 
+{#snippet recording()}
+  <button onclick={stopRecording}>Stop</button>
+{/snippet}
 
+{#if isRecording}
+  {@render recording()}
+{/if}
 
-{@render idle()}
+{#if isIdle}
+  {@render idle()}
+{/if}
