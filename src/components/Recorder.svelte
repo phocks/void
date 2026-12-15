@@ -58,7 +58,7 @@
 
       const link = document.createElement("a");
       link.href = audioURL;
-      link.download = `recording.ogg`;
+      link.download = `recording.webm`;
 
       link.click();
 
