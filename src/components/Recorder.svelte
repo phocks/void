@@ -1,17 +1,7 @@
 <script lang="ts">
   import { Result } from "@praha/byethrow";
-  import { List } from "immutable";
-  import {
-    Input,
-    Output,
-    Conversion,
-    BlobSource,
-    BufferTarget,
-    WebMOutputFormat,
-    WEBM,
-    OGG,
-    MP4,
-  } from "mediabunny";
+  import { List, OrderedMap } from "immutable";
+
   import { onMount, onDestroy } from "svelte";
   import { FiniteStateMachine } from "runed";
   import { match } from "ts-pattern";
@@ -35,15 +25,35 @@
     },
   );
 
-  // Stop microphone tracks.
-  const stopMediaStream = () => {
-    mediaStream?.getTracks().forEach((track) => track.stop());
-    mediaStream = null;
+  type SideEffect = () => void;
+
+  const stopMediaStream = (stream: MediaStream | null): SideEffect => {
+    return () => {
+      stream?.getTracks().forEach((track) => track.stop());
+    };
   };
+
+  const cleanupEffects = OrderedMap<string, SideEffect>().set(
+    "stopMicrophone",
+    stopMediaStream(mediaStream),
+  );
 
   // Convert the recording to WebM / Opus.
   const convertToWebM = Result.fn({
     try: async (recordedBlob: Blob) => {
+      const {
+        Input,
+        BlobSource,
+        WEBM,
+        OGG,
+        MP4,
+        Output,
+        WebMOutputFormat,
+        BufferTarget,
+        Conversion,
+        Quality,
+      } = await import("mediabunny");
+
       const input = new Input({
         source: new BlobSource(recordedBlob),
         formats: [WEBM, OGG, MP4],
@@ -63,7 +73,8 @@
           audio: {
             codec: "opus",
             numberOfChannels: 1,
-            sampleRate: 48000,
+            sampleRate: 16_000,
+            quality: new Quality({ bitrate: 16_000 }),
           },
         });
 
@@ -106,12 +117,7 @@
   // Start recording.
   const startRecording = Result.fn({
     try: async () => {
-      const mimeType = "audio/webm;codecs=opus";
-      const bitrate = 24000;
-
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        throw new Error("MIME type recording is not supported");
-      }
+      const bitrate = 24_000;
 
       mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -120,7 +126,6 @@
       });
 
       const recorder = new MediaRecorder(mediaStream, {
-        mimeType,
         audioBitsPerSecond: bitrate,
       });
 
@@ -141,7 +146,9 @@
         });
 
         audioChunks = audioChunks.clear();
-        stopMediaStream();
+        const stop = cleanupEffects.get("stopMicrophone");
+        stop?.();
+        mediaStream = null;
         mediaRecorder = null;
 
         void processRecording(recordedBlob);
@@ -209,7 +216,9 @@
           mediaRecorder = null;
         }
 
-        stopMediaStream();
+        const stop = cleanupEffects.get("stopMicrophone");
+        stop?.();
+        mediaStream = null;
         audioChunks = audioChunks.clear();
       })
       .exhaustive();
@@ -258,7 +267,9 @@
       mediaRecorder = null;
     }
 
-    stopMediaStream();
+    const stop = cleanupEffects.get("stopMicrophone");
+    stop?.();
+    mediaStream = null;
     audioChunks = audioChunks.clear();
   });
 </script>
