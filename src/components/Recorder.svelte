@@ -35,133 +35,167 @@
     },
   );
 
+  // Stop microphone tracks.
   const stopMediaStream = () => {
     mediaStream?.getTracks().forEach((track) => track.stop());
     mediaStream = null;
   };
 
-  const convertToWebM = (recordedBlob: Blob) => {
-    let input: Input | undefined;
+  // Convert the recording to WebM / Opus.
+  const convertToWebM = Result.fn({
+    try: async (recordedBlob: Blob) => {
+      const input = new Input({
+        source: new BlobSource(recordedBlob),
+        formats: [WEBM, OGG, MP4],
+      });
 
-    return Result.pipe(
-      Result.try({
-        try: async () => {
-          input = new Input({
-            source: new BlobSource(recordedBlob),
-            formats: [WEBM, OGG, MP4],
-          });
+      try {
+        const target = new BufferTarget();
 
-          const target = new BufferTarget();
+        const output = new Output({
+          format: new WebMOutputFormat(),
+          target,
+        });
 
-          const output = new Output({
-            format: new WebMOutputFormat(),
-            target,
-          });
+        const conversion = await Conversion.init({
+          input,
+          output,
+          audio: {
+            codec: "opus",
+            numberOfChannels: 1,
+            sampleRate: 48000,
+          },
+        });
 
-          const conversion = await Conversion.init({
-            input,
-            output,
-            audio: {
-              codec: "opus",
-              numberOfChannels: 1,
-              sampleRate: 48000,
-            },
-          });
+        if (!conversion.isValid) {
+          throw new Error(
+            conversion.discardedTracks.map(({ reason }) => reason).join(", "),
+          );
+        }
 
-          if (!conversion.isValid) {
-            throw new Error(
-              conversion.discardedTracks.map(({ reason }) => reason).join(", "),
-            );
-          }
+        await conversion.execute();
 
-          await conversion.execute();
+        return new Blob([target.buffer!], {
+          type: await output.getMimeType(),
+        });
+      } finally {
+        input.dispose();
+      }
+    },
+    catch: (error) => new Error("Audio conversion failed", { cause: error }),
+  });
 
-          return new Blob([target.buffer!], {
-            type: await output.getMimeType(),
-          });
+  // Download the resulting Blob.
+  const downloadBlob = Result.fn({
+    try: (blob: Blob) => {
+      const audioURL = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = audioURL;
+      link.download = "recording.webm";
+
+      link.click();
+
+      URL.revokeObjectURL(audioURL);
+
+      console.log("Downloaded:", blob.type, blob.size);
+    },
+    catch: (error) => new Error("Audio download failed", { cause: error }),
+  });
+
+  // Start recording.
+  const startRecording = Result.fn({
+    try: async () => {
+      const mimeType = "audio/webm;codecs=opus";
+      const bitrate = 24000;
+
+      if (!MediaRecorder.isTypeSupported(mimeType)) {
+        throw new Error("MIME type recording is not supported");
+      }
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
         },
-        catch: (error) =>
-          new Error("Audio conversion failed", { cause: error }),
-      }),
+      });
 
-      Result.inspect(() => input?.dispose()),
-      Result.inspectError(() => input?.dispose()),
-    );
+      const recorder = new MediaRecorder(mediaStream, {
+        mimeType,
+        audioBitsPerSecond: bitrate,
+      });
+
+      mediaRecorder = recorder;
+      audioChunks = audioChunks.clear();
+
+      // Collect audio chunks.
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunks = audioChunks.push(event.data);
+        }
+      };
+
+      // Process recording when stopped.
+      recorder.onstop = () => {
+        const recordedBlob = new Blob(audioChunks.toArray(), {
+          type: recorder.mimeType,
+        });
+
+        audioChunks = audioChunks.clear();
+        stopMediaStream();
+        mediaRecorder = null;
+
+        void processRecording(recordedBlob);
+      };
+
+      recorder.start();
+      recordingState.send("toggle");
+    },
+    catch: (error) => new Error("Could not start recording", { cause: error }),
+  });
+
+  // Stop recording.
+  const stopRecording = Result.fn({
+    try: () => {
+      if (!mediaRecorder || mediaRecorder.state === "inactive") {
+        throw new Error("No active recording");
+      }
+
+      mediaRecorder.stop();
+      recordingState.send("toggle");
+    },
+    catch: (error) => new Error("Could not stop recording", { cause: error }),
+  });
+
+  // Convert and download.
+  const processRecording = async (recordedBlob: Blob) => {
+    const conversion = await convertToWebM(recordedBlob);
+
+    match(conversion)
+      .with({ type: "Success" }, ({ value }) => {
+        const download = downloadBlob(value);
+
+        match(download)
+          .with({ type: "Success" }, () => {
+            console.log("Audio processing completed.");
+          })
+          .with({ type: "Failure" }, ({ error }) => {
+            console.error("Download failed:", error);
+          })
+          .exhaustive();
+      })
+      .with({ type: "Failure" }, ({ error }) => {
+        console.error("Conversion failed:", error);
+      })
+      .exhaustive();
   };
 
-  const downloadBlob = (blob: Blob) =>
-    Result.try({
-      try: () => {
-        const audioURL = URL.createObjectURL(blob);
+  // Handle starting.
+  const handleStartRecording = async () => {
+    const result = await startRecording();
 
-        const link = document.createElement("a");
-        link.href = audioURL;
-        link.download = "recording.webm";
-
-        link.click();
-
-        URL.revokeObjectURL(audioURL);
-
-        console.log("Downloaded:", blob.type, blob.size);
-      },
-      catch: (error) => new Error("Audio download failed", { cause: error }),
-    });
-
-  const startRecording = () =>
-    Result.pipe(
-      Result.try({
-        try: async () => {
-          const mimeType = "audio/webm;codecs=opus";
-          const bitrate = 24000;
-
-          if (!MediaRecorder.isTypeSupported(mimeType)) {
-            throw new Error("MIME type recording is not supported");
-          }
-
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              channelCount: 1,
-            },
-          });
-
-          const recorder = new MediaRecorder(mediaStream, {
-            mimeType,
-            audioBitsPerSecond: bitrate,
-          });
-
-          mediaRecorder = recorder;
-
-          // Register handlers before starting.
-          recorder.ondataavailable = (event) => {
-            audioChunks = audioChunks.push(event.data);
-          };
-
-          recorder.onstop = async () => {
-            const recordedBlob = new Blob(audioChunks.toArray(), {
-              type: recorder.mimeType,
-            });
-
-            audioChunks = audioChunks.clear();
-
-            stopMediaStream();
-
-            await Result.pipe(
-              convertToWebM(recordedBlob),
-              Result.andThen(downloadBlob),
-              Result.inspectError((error) =>
-                console.error("Audio processing failed:", error),
-              ),
-            );
-          };
-
-          recorder.start();
-          recordingState.send("toggle");
-        },
-        catch: (error) =>
-          new Error("Could not start recording", { cause: error }),
-      }),
-
-      Result.inspectError((error) => {
+    match(result)
+      .with({ type: "Success" }, () => {})
+      .with({ type: "Failure" }, ({ error }) => {
         console.error("Recording failed:", error);
 
         if (mediaRecorder) {
@@ -177,28 +211,23 @@
 
         stopMediaStream();
         audioChunks = audioChunks.clear();
-      }),
-    );
+      })
+      .exhaustive();
+  };
 
-  const stopRecording = () =>
-    Result.pipe(
-      Result.try({
-        try: () => {
-          if (!mediaRecorder || mediaRecorder.state === "inactive") {
-            throw new Error("No active recording");
-          }
+  // Handle stopping.
+  const handleStopRecording = () => {
+    const result = stopRecording();
 
-          mediaRecorder.stop();
-          recordingState.send("toggle");
-        },
-        catch: (error) =>
-          new Error("Could not stop recording", { cause: error }),
-      }),
-      Result.inspectError((error) => {
+    match(result)
+      .with({ type: "Success" }, () => {})
+      .with({ type: "Failure" }, ({ error }) => {
         console.error("Stopping recording failed:", error);
-      }),
-    );
+      })
+      .exhaustive();
+  };
 
+  // Select the appropriate UI.
   const currentView = $derived(
     match(recordingState.current)
       .with("idle", () => idle)
@@ -216,6 +245,7 @@
     };
   });
 
+  // Release resources when destroyed.
   onDestroy(() => {
     if (mediaRecorder) {
       mediaRecorder.onstop = null;
@@ -224,6 +254,8 @@
       if (mediaRecorder.state !== "inactive") {
         mediaRecorder.stop();
       }
+
+      mediaRecorder = null;
     }
 
     stopMediaStream();
@@ -232,11 +264,11 @@
 </script>
 
 {#snippet idle()}
-  <button onclick={startRecording}>Record</button>
+  <button onclick={handleStartRecording}>Record</button>
 {/snippet}
 
 {#snippet recording()}
-  <button onclick={stopRecording}>Stop</button>
+  <button onclick={handleStopRecording}>Stop</button>
 {/snippet}
 
 <div data-recorder-root>
